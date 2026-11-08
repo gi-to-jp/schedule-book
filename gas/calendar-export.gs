@@ -24,6 +24,8 @@
  *  - 1時間ごと: manaba の締切をカレンダーに「📩 締切：〜」として登録（提出したら ✅）、バイト前の確認メール
  *  - 毎朝: 今日のバイトと締切が近い課題のまとめメール
  *    （スクリプト プロパティに GEMINI_API_KEY を入れると AI のひとこと付き）
+ *  - Google ToDo リスト: 未完了の課題をリスト「スケジュール帳」に書き出す（ホーム画面の ToDo ウィジェットで見られる）
+ *    （Apps Script の「サービス」に「Google Tasks API」を追加したときだけ動く）
  *
  * ■ 注意
  *  - データは使う人それぞれの Google アカウントの中だけで処理され、アプリの開発者には送られない。
@@ -53,6 +55,8 @@ const DEFAULT_CONFIG = {
   MORNING_HOUR: 7,                          // まとめメールを送る時刻（時）
   SUMMARY_DAYS: 7,                          // まとめメールに載せる締切の範囲（日）
   JOB_REMINDER_MIN: 60,                     // バイト開始の何分前に知らせるか
+  TODO_ENABLED: true,                       // Google ToDo リストに課題を書き出すか（Google Tasks API を追加したときだけ）
+  TODO_LIST_NAME: 'スケジュール帳',          // 書き出す先の ToDo リストの名前（このリストはこのスクリプト専用）
   APP_URL: 'https://galaxynagi2006-lang.github.io/schedule-book/'
 };
 
@@ -69,6 +73,8 @@ const SETTING_NOTES = {
   SUMMARY_DAYS: 'まとめメールに載せる締切の範囲（日）',
   JOB_REMINDER_MIN: 'バイト開始の何分前に確認メールを送るか',
   DEADLINE_REMINDERS_MIN: '締切の予定の通知（分前、カンマ区切り）。1440 = 前日',
+  TODO_ENABLED: '未完了の課題を Google ToDo リストに書き出すか（TRUE / FALSE。Apps Script に「Google Tasks API」の追加が必要）',
+  TODO_LIST_NAME: '書き出す先の Google ToDo リストの名前（このスクリプト専用のリスト）',
   NOTIFY_EMAIL: '通知の送り先。空なら自分のアドレス',
   DEADLINE_CALENDAR_ID: '締切の予定を入れるカレンダーのID。空ならメイン',
   DAYS_BACK: 'アプリに渡す期間：何日前から',
@@ -308,7 +314,13 @@ function doPost(e) {
     return toJson({ error: '合言葉が一致しません（Apps Script の WRITE_TOKEN を確認）' });
   }
 
-  if (request.action === 'tasks') return toJson(saveAppTasks(request));
+  if (request.action === 'tasks') {
+    const result = saveAppTasks(request);
+    // アプリで課題を変えたら、Google ToDo にもすぐ反映する（失敗しても保存の結果は返す）
+    const now = new Date();
+    syncTodoListQuietly(() => collectPending(loadManabaStatus(now), loadAppTasks(), now), now);
+    return toJson(result);
+  }
 
   const calendar = getCalendar();
   if (!calendar) {
@@ -355,6 +367,7 @@ function onOpen() {
     .addSeparator()
     .addItem('まとめメールを試しに送る', 'morningSummary')
     .addItem('今すぐ更新（締切の登録・バイト前の確認）', 'hourlyUpdate')
+    .addItem('Google ToDo に今すぐ書き出す', 'exportToTodoNow')
     .addItem('自動実行（通知）を止める', 'removeTriggers')
     .addToUi();
 }
@@ -522,7 +535,9 @@ function hourlyUpdate(arg) {
   const now = arg instanceof Date ? arg : new Date();   // トリガーからは別の値が渡るので現在時刻を使う
   const manaba = loadManabaStatus(now);
   syncDeadlineEvents(manaba.all, now);
-  remindBeforeJobs(collectPending(manaba, loadAppTasks(), now).upcoming, now);
+  const pending = collectPending(manaba, loadAppTasks(), now);
+  remindBeforeJobs(pending.upcoming, now);
+  syncTodoListQuietly(() => pending, now);
 }
 
 /** 毎朝：今日のバイトと、締切が近い未完了の課題・締切を過ぎた課題をまとめて送る */
@@ -607,13 +622,180 @@ function collectPending(manaba, app, now) {
   const submittedIds = new Set(manaba.all.filter(a => a.submitted).map(a => a.id));
   const fromApp = app.tasks
     .filter(t => !(t.id && submittedIds.has(t.id)))
-    .map(t => ({ title: t.name, course: '', deadlineDate: new Date(t.deadline), minutes: t.minutes }));
+    .map(t => ({ id: t.id, title: t.name, course: '', deadlineDate: new Date(t.deadline), minutes: t.minutes }));
   const fromMail = manaba.pending.filter(a => !app.manabaIds.has(a.id));
   const all = fromApp.concat(fromMail).sort((x, y) => x.deadlineDate - y.deadlineDate);
   return {
     upcoming: all.filter(a => a.deadlineDate > now),
     overdue: all.filter(a => a.deadlineDate <= now),
     appSavedAt: app.savedAt
+  };
+}
+
+// ---------- Google ToDo リストへの書き出し ----------
+// ホーム画面の Google ToDo ウィジェットで課題を見られるようにする（アプリ → ToDo の一方通行）
+
+const TODO_MAP_PROPERTY = 'todoTaskIds';   // { listId, ids: { 課題の目印: ToDo のID } }
+
+/** Google Tasks API（高度なサービス）が追加されていて、設定で使うことになっているか */
+function todoAvailable() {
+  return CONFIG.TODO_ENABLED && typeof Tasks !== 'undefined';
+}
+
+/** 書き出しに失敗しても、ほかの処理（メール・アプリへの返事）は止めない */
+function syncTodoListQuietly(getPending, now) {
+  if (!todoAvailable()) return null;
+  try {
+    return syncTodoList(getPending(), now);
+  } catch (err) {
+    console.warn('Google ToDo に書き出せませんでした', err);
+    return null;
+  }
+}
+
+/** メニュー「Google ToDo に今すぐ書き出す」。最初の1回は、ここで Google ToDo の許可を出す */
+function exportToTodoNow() {
+  let ui = null;
+  try { ui = SpreadsheetApp.getUi(); } catch (err) { ui = null; }
+  const show = (title, message) => ui ? ui.alert(title, message, ui.ButtonSet.OK) : console.log(`${title}\n${message}`);
+
+  if (typeof Tasks === 'undefined') {
+    show('Google ToDo に書き出すには', 'メニュー「拡張機能」→「Apps Script」を開き、左の「サービス」の「＋」から「Google Tasks API」を追加してから、もう一度押してください。');
+    return;
+  }
+  if (!CONFIG.TODO_ENABLED) {
+    show('Google ToDo への書き出しは止まっています', 'シート「設定」の TODO_ENABLED を TRUE にすると書き出します。');
+    return;
+  }
+  const now = new Date();
+  const result = syncTodoList(collectPending(loadManabaStatus(now), loadAppTasks(), now), now);
+  if (result.skipped) {
+    show('少し待ってください', 'ちょうど自動の更新が動いています。少したってから、もう一度押してください。');
+    return;
+  }
+  show('Google ToDo に書き出しました',
+    `リスト「${CONFIG.TODO_LIST_NAME}」：未完了の課題 ${result.total}件（追加 ${result.added}・更新 ${result.updated}・削除 ${result.removed}）\n\n` +
+    'このあとは1時間ごとに、アプリで課題を変えたときはすぐに、自動で更新されます。\n' +
+    'スマホのホーム画面に Google ToDo リストのウィジェットを置き、リスト「' + CONFIG.TODO_LIST_NAME + '」を選んでください。');
+}
+
+/**
+ * 未完了の課題を Google ToDo リストにそろえる
+ * - 課題1つにつき ToDo を1つ。ToDo の期限は日付だけなので、締切の時刻はタイトルに入れる
+ * - アプリで完了・提出・削除した課題は ToDo から消す
+ * - ToDo 側で完了・削除したものは作り直さない（アプリの課題は変わらない）
+ * 返す形: { added, updated, removed, total }（ほかの更新と重なったときは skipped: true）
+ */
+function syncTodoList(pending, now) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30 * 1000)) return { added: 0, updated: 0, removed: 0, total: 0, skipped: true };
+  try {
+    const listId = findOrCreateTodoList(CONFIG.TODO_LIST_NAME);
+    const props = PropertiesService.getScriptProperties();
+    let saved = {};
+    try { saved = JSON.parse(props.getProperty(TODO_MAP_PROPERTY) || '{}'); } catch (err) { saved = {}; }
+    const known = saved.listId === listId && saved.ids ? saved.ids : {};   // リストを作り直したら、前の目印は使わない
+
+    const existing = {};
+    listAllTodos(listId).forEach(t => { existing[t.id] = t; });
+
+    // 締切が遠い順に追加する（ToDo は新しいものが上に入るので、締切が近いものが上に来る）
+    const wanted = {};
+    const order = [];
+    pending.overdue.concat(pending.upcoming).slice().reverse().forEach(a => {
+      const key = todoKey(a);
+      if (wanted[key]) return;
+      wanted[key] = todoFields(a);
+      order.push(key);
+    });
+
+    const ids = {};
+    const count = { added: 0, updated: 0, removed: 0, total: order.length };
+    order.forEach(key => {
+      const fields = wanted[key];
+      const taskId = known[key];
+      if (!taskId) {
+        ids[key] = Tasks.Tasks.insert(fields, listId).id;
+        count.added++;
+        return;
+      }
+      ids[key] = taskId;
+      const current = existing[taskId];
+      if (!current || current.deleted || current.status === 'completed') return;
+      if (current.title !== fields.title || current.notes !== fields.notes ||
+          String(current.due || '').slice(0, 10) !== fields.due.slice(0, 10)) {
+        Tasks.Tasks.patch(fields, listId, taskId);
+        count.updated++;
+      }
+    });
+
+    // もう未完了ではない課題を消す。ToDo 側で完了にしたものは、記録として残す
+    Object.keys(known).forEach(key => {
+      if (wanted[key]) return;
+      const current = existing[known[key]];
+      if (current && !current.deleted && current.status !== 'completed') {
+        Tasks.Tasks.remove(listId, known[key]);
+        count.removed++;
+      }
+    });
+
+    props.setProperty(TODO_MAP_PROPERTY, JSON.stringify({ listId, ids }));
+    return count;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 名前が一致する ToDo リストのID。なければ作る */
+function findOrCreateTodoList(name) {
+  let pageToken = '';
+  do {
+    const params = { maxResults: 100 };
+    if (pageToken) params.pageToken = pageToken;
+    const page = Tasks.Tasklists.list(params);
+    const found = (page.items || []).find(list => list.title === name);
+    if (found) return found.id;
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  return Tasks.Tasklists.insert({ title: name }).id;
+}
+
+/** リストの ToDo をすべて（完了・削除済みも）取る */
+function listAllTodos(listId) {
+  const items = [];
+  let pageToken = '';
+  do {
+    const params = { showCompleted: true, showHidden: true, showDeleted: true, maxResults: 100 };
+    if (pageToken) params.pageToken = pageToken;
+    const page = Tasks.Tasks.list(listId, params);
+    (page.items || []).forEach(item => items.push(item));
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  return items;
+}
+
+/**
+ * 課題の目印（短いハッシュ）。manaba の課題は manaba の目印、手入力の課題は名前と締切から作る
+ * （手入力の課題の名前や締切を変えたら、ToDo は作り直しになる）
+ */
+function todoKey(a) {
+  const raw = a.id || `${a.title}|${a.course || ''}|${a.deadlineDate.toISOString()}`;
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(digest).slice(0, 16);
+}
+
+/** ToDo の中身。0:00 締切は前の日の終わり（24:00まで）として、前の日の期限にする */
+function todoFields(a) {
+  const midnight = formatDate(a.deadlineDate, 'H:mm') === '0:00';
+  const dueDay = midnight ? new Date(a.deadlineDate.getTime() - MINUTE) : a.deadlineDate;
+  const time = midnight ? '24:00' : formatDate(a.deadlineDate, 'H:mm');
+  const lines = [`締切：${dayLabel(a.deadlineDate, formatDate)} ${formatDate(a.deadlineDate, 'H:mm')}`];
+  if (a.course) lines.push(`授業：${a.course}`);
+  lines.push('スマートスケジュール帳から自動で書き出しています。アプリで完了にすると、ここからも消えます。');
+  return {
+    title: `${a.title}（${time}まで）`,
+    notes: lines.join('\n'),
+    due: `${formatDate(dueDay, 'yyyy-MM-dd')}T00:00:00.000Z`
   };
 }
 
