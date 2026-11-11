@@ -580,6 +580,20 @@
     .actual-choice { border: 1px solid var(--line); background: var(--bg-sub); border-radius: 12px; padding: 8px 2px; font-size: 13px; font-weight: 700; color: var(--text-main); cursor: pointer; }
     .actual-choice small { display: block; font-size: 12px; color: var(--text-sub); font-weight: 600; margin-top: 2px; }
     .record-btn { background: none; border: none; padding: 13px 0; margin: -10px 0 -13px; font-size: 12px; font-weight: 700; color: var(--primary-color); cursor: pointer; }
+    /* 「アプリ・メールのおかげで気づけた」の印（押すたびに付く・外れる） */
+    .notice-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; background: none; border: none; padding: 0; font-size: 12px; font-weight: 700; color: var(--text-sub); cursor: pointer; }
+    .notice-btn::before { content: ""; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--text-sub); box-sizing: border-box; }
+    .notice-btn[aria-pressed="true"] { color: var(--primary-color); }
+    .notice-btn[aria-pressed="true"]::before { background: var(--primary-color); border-color: var(--primary-color); box-shadow: inset 0 0 0 2px var(--surface); }
+    .actual-prompt .notice-btn { margin-top: 2px; }
+    /* 効果の記録の表 */
+    .effect-scroll { overflow-x: auto; margin: 8px 0; }
+    .effect-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .effect-table th, .effect-table td { padding: 8px 2px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .effect-table th { font-size: 12px; color: var(--text-sub); font-weight: 700; letter-spacing: -0.02em; }
+    .effect-table td:first-child, .effect-table th:first-child { text-align: left; }
+    .effect-table tr.effect-forgot td { background: var(--red-soft); color: var(--red-ink); }
+    .effect-total { font-size: 13px; line-height: 1.6; }
   </style>
 </head>
 <body>
@@ -694,6 +708,11 @@
             <button type="button" class="menu-row" data-page="sp-ai" onclick="openSettingsPage('sp-ai')">
               <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></span>
               <span class="menu-text"><b>AI</b><small>所要時間の推定・画像の読み取り</small></span>
+              <svg class="menu-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="menu-row" data-page="sp-effect" onclick="openSettingsPage('sp-effect')">
+              <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+              <span class="menu-text"><b>効果の記録</b><small>気づけた・忘れた課題と、見た時間帯</small></span>
               <svg class="menu-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
             <button type="button" class="menu-row" data-page="sp-data" onclick="openSettingsPage('sp-data')">
@@ -909,6 +928,21 @@
         </section>
         </div>
 
+        <div class="settings-page" id="sp-effect" hidden>
+          <div class="sub-head">
+            <button type="button" class="back-btn" onclick="closeSettingsPage()" aria-label="設定に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <h1 class="page-title" tabindex="-1">効果の記録</h1>
+          </div>
+        <section class="settings-card">
+          <h2>直近14日<small>（新しい日から）</small></h2>
+          <p class="field-note">アプリを開いた時間帯と、締切を過ぎた課題は自動で記録します。忘れそうだった課題に気づけたときは、完了にしたあとの「アプリ・メールのおかげで気づけた」を押してください。</p>
+          <div class="effect-scroll"><table class="effect-table" id="effect-table"></table></div>
+          <p class="effect-total" id="effect-total"></p>
+          <button type="button" class="btn-secondary" onclick="copyEffectLog()" style="margin: 10px 0 0;">ワークシート用にコピー</button>
+          <p class="field-note">※ワークシートの「効果の記録」の、いちばん上の日付の行の「日付」の欄に貼り付けると、日付〜メモの欄が埋まります。朝は4〜12時、帰宅後はその日の授業・バイトと移動が終わったあと（ない日は15時から）、寝る前は22〜4時に開いたときに記録します</p>
+        </section>
+        </div>
+
         <div class="settings-page" id="sp-data" hidden>
           <div class="sub-head">
             <button type="button" class="back-btn" onclick="closeSettingsPage()" aria-label="設定に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -1053,8 +1087,10 @@
       <ul class="help-steps">
         <li>設定の「Google連携」の手順で一度つなぐと、Googleカレンダーのバイトの予定と、manaba の課題（Gmail に届く「公開のお知らせ」）が自動で取り込まれます。</li>
         <li>manaba の「提出のお知らせ」が届くと、その課題は自動で完了になります。</li>
-        <li>毎朝のまとめメール（今日・明日のバイトと締切が近い課題）と、バイト前の確認メールが届きます。</li>
+        <li>毎朝のまとめメール（今日・明日のバイトと締切が近い課題）と、バイト前の確認メール、バイトが終わったあとのメール（今日やる課題があるときだけ）が届きます。</li>
+        <li>締切までは日があっても、明日から締切までの空き時間では終わらない課題には「今日が最後のチャンス」と出ます。メールと Google ToDo にも印が付きます。</li>
         <li>manaba からお知らせが来ない課題は、＋から手で登録するか「毎週くり返す」を使ってください。</li>
+        <li>締切を過ぎて遅れて出せない課題は、その行の「遅れて出せないのでリストから外す」で外せます。外した課題は、完了済みの下の「出せなかった課題」から戻せます。</li>
       </ul>
     </details>
 
@@ -1236,6 +1272,7 @@
       <input type="number" id="actual-input" class="form-control" aria-label="実際にかかった時間（分）" placeholder="分で入力（例: 50）" min="1" step="5" inputmode="numeric">
       <button type="button" class="btn-clear" onclick="saveActualFromInput()">記録</button>
     </div>
+    <button type="button" class="notice-btn" id="actual-noticed" aria-pressed="false" onclick="toggleNoticed(actualPromptId)">アプリ・メールのおかげで気づけた</button>
   </div>
 
   <script>
@@ -1774,6 +1811,7 @@
     function openSettingsPage(pageId) {
       document.getElementById('settings-home').hidden = true;
       document.querySelectorAll('.settings-page').forEach(page => { page.hidden = page.id !== pageId; });
+      if (pageId === 'sp-effect') renderEffectLog();
       window.scrollTo(0, 0);
       document.querySelector(`#${pageId} .page-title`).focus({ preventScroll: true });   // 読み上げで、開いたページの名前から読む
     }
@@ -2242,7 +2280,11 @@
 
       taskListEl.innerHTML = activeTasks.map(task => {
         const targetDate = new Date(task.datetime);
-        const level = urgencyLevel(task, now);
+        // 締切までは長くても、今日（明日）が最後のチャンスなら、色もそれに合わせる
+        const chance = lastChanceInfo(task, now);
+        let level = urgencyLevel(task, now);
+        if (chance && chance.offset <= 0) level = 'red';
+        else if (chance && chance.offset === 1 && level === 'green') level = 'yellow';
         const estMinutes = task.estimatedMinutes || 60;
         const countdownText = formatCountdown(targetDate - now);
 
@@ -2263,6 +2305,7 @@
               <div class="task-meta"><span class="dot bg-${level}" role="img" aria-label="${{ red: '急ぎ', yellow: '注意', green: '余裕あり' }[level]}"></span>${formatDeadline(targetDate, now)} 締切 ・ ${task.estimatePending ? '所要時間を推定中…' : `約${estMinutes}分`}</div>
               ${tags ? `<div class="task-tags">${tags}</div>` : ''}
               ${risks.has(task.id) ? `<div class="risk-note risk-${risks.get(task.id).level}">${risks.get(task.id).text}</div>` : ''}
+              ${targetDate <= now ? `<button type="button" class="record-btn" onclick="event.stopPropagation(); closeTask(${task.id})">遅れて出せないのでリストから外す</button>` : ''}
             </div>
             <div class="task-side" onclick="openEditTask(${task.id})">
               <div class="count-num c-${level}">${countdownText}</div>
@@ -2286,11 +2329,30 @@
 
     // 完了済み課題の折りたたみ表示（60秒ごとの再描画でも開閉状態を保つ）
     let completedSectionOpen = false;
+    let closedSectionOpen = false;
 
     function renderCompletedSection(completedTasks) {
       const containerEl = document.getElementById('completed-container');
+      // 「遅れて出せない」として外した課題（締切が新しい順）。リストに戻せる
+      const closedTasks = tasks.filter(t => t.type === 'task' && t.closed && !t.completed)
+        .sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+      const closedHtml = closedTasks.length === 0 ? '' : `
+        <details class="completed-section" id="closed-details" ${closedSectionOpen ? 'open' : ''}>
+          <summary>出せなかった課題 ${closedTasks.length}件</summary>
+          <div>${closedTasks.map(task => `
+            <div class="task-row completed-row">
+              <div class="task-body">
+                <div class="task-name">${escapeHtml(task.name)}</div>
+                <div class="completed-meta">締切: ${formatDateTime(new Date(task.datetime))}</div>
+                <button type="button" class="record-btn" onclick="reopenTask(${task.id})">リストに戻す</button>
+              </div>
+              <button class="delete-btn" onclick="deleteTask(${task.id})" aria-label="${escapeHtml(task.name)}を削除">✕</button>
+            </div>`).join('')}
+          </div>
+        </details>`;
       if (completedTasks.length === 0) {
-        containerEl.innerHTML = '';
+        containerEl.innerHTML = closedHtml;
+        document.getElementById('closed-details')?.addEventListener('toggle', e => { closedSectionOpen = e.target.open; });
         return;
       }
 
@@ -2316,6 +2378,7 @@
               <div class="task-name">${escapeHtml(task.name)}</div>
               <div class="completed-meta">${completedText}</div>
               ${actualHtml}
+              <div><button type="button" class="notice-btn" aria-pressed="${task.noticed ? 'true' : 'false'}" onclick="toggleNoticed(${task.id})">アプリ・メールのおかげで気づけた</button></div>
             </div>
             <button class="delete-btn" onclick="deleteTask(${task.id})" aria-label="削除">✕</button>
           </div>
@@ -2327,10 +2390,12 @@
           <summary>完了済み ${completedTasks.length}件</summary>
           <div>${rowsHtml}</div>
         </details>
+        ${closedHtml}
       `;
       document.getElementById('completed-details').addEventListener('toggle', e => {
         completedSectionOpen = e.target.open;
       });
+      document.getElementById('closed-details')?.addEventListener('toggle', e => { closedSectionOpen = e.target.open; });
     }
 
     // ---------- タブ2：タイムライン ----------
@@ -2373,10 +2438,15 @@
       for (const task of activeTasks) {
         let remaining = remainingMs ? (remainingMs.get(task.id) ?? 0) : (task.estimatedMinutes || 60) * 60000;
         if (remaining <= 0) continue;   // 前の日までに配置し終えた
-        const level = urgencyLevel(task, from);
+        let level = urgencyLevel(task, from);
         if (level === 'green') {
-          later.push(task);
-          continue;
+          // 余裕がありそうでも、この日が「最後のチャンス」（またはもう過ぎた）なら、この日に置く
+          const chance = lastChanceInfo(task, now);
+          if (!(chance && chance.offset <= 1 && (!chance.day || chance.day.getTime() <= dayStart.getTime()))) {
+            later.push(task);
+            continue;
+          }
+          level = 'yellow';
         }
 
         const deadline = new Date(task.datetime).getTime();
@@ -2920,6 +2990,50 @@
       return null;
     }
 
+    // ---------- 今日が最後のチャンス ----------
+    // 締切から前にさかのぼり、空き時間だけでこの課題を終えられる最後の日を探す（この課題だけで考える）。
+    //   0:00〜5:59 の締切は前日の夜の締切として扱う。今日が締切の課題と、7日より先の締切は見ない（残り時間の表示で分かるため）
+    // 返す形: { day: 最後に始められる日（今からでも足りなければ null）, offset: 今日から何日後か（足りなければ -1）,
+    //          freeAfter: その日より後〜締切の空き時間（分）, need: 必要な時間（分） }
+    function lastChanceInfo(task, now) {
+      if (task.type !== 'task' || task.completed) return null;
+      const deadline = new Date(task.datetime);
+      if (!(deadline > now) || deadline - now > OUTLOOK_DAYS * DAY_MS) return null;
+      const today = startOfDay(now);
+      if (startOfDay(new Date(deadline.getTime() - 6 * HOUR_MS)) <= today) return null;
+      const need = task.estimatedMinutes || 60;
+      const { days } = freeTimeBetween(now, deadline);
+      let after = 0;
+      for (let i = days.length - 1; i >= 0; i--) {
+        if (after + days[i].minutes >= need) {
+          return { day: days[i].date, offset: Math.round((days[i].date - today) / DAY_MS), freeAfter: after, need };
+        }
+        after += days[i].minutes;
+      }
+      return { day: null, offset: -1, freeAfter: after, need };
+    }
+
+    // 課題の行に出す「最後のチャンス」の案内。今日・明日が最後の日のとき、または今からでも足りないときだけ
+    function lastChanceNote(info) {
+      if (!info || info.offset > 1) return null;
+      const freeText = mins => mins > 0 ? `空き時間は${formatMinutes(mins)}で` : '空き時間がなく';
+      if (info.offset === -1) {
+        return { level: 'high', text: `今からでも、締切までの空き時間（${formatMinutes(info.freeAfter)}）では約${formatMinutes(info.need)}に足りません。授業やバイトの合間も使って、今すぐ始めましょう` };
+      }
+      if (info.offset === 0) {
+        return { level: 'high', text: `<b>今日が最後のチャンス</b>：明日から締切までの${freeText(info.freeAfter)}、約${formatMinutes(info.need)}に足りません。今日のうちに始めましょう` };
+      }
+      return { level: 'mid', text: `<b>明日が最後のチャンス</b>：明後日から締切までの${freeText(info.freeAfter)}、約${formatMinutes(info.need)}に足りません` };
+    }
+
+    // 「最後のチャンス」の日（YYYY-MM-DD）。今からでも足りないときは今日。Apps Script のメールで使う
+    function lastChanceDate(task, now) {
+      const info = lastChanceInfo(task, now);
+      if (!info || info.offset > 1) return '';
+      const d = info.day || startOfDay(now);
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    }
+
     let tendencyOpen = false;
 
     function renderTendency(tendency) {
@@ -3040,7 +3154,9 @@ ${upcoming}
       return MANABA_KINDS.includes(kind) ? kind : 'その他';
     }
 
+    // 一覧・タイムライン・見通し・メールに出す課題か。非表示にした種類と、「遅れて出せない」として外した課題は出さない
     function isTaskVisible(task) {
+      if (task.closed) return false;
       const kind = taskKind(task);
       return !kind || !loadHiddenKinds().includes(kind);
     }
@@ -3133,10 +3249,14 @@ ${upcoming}
       updateSummary(activeTasks);
       const workload = analyzeWorkload(activeTasks, now);
       const tendency = analyzeTendency(now);
+      // 行の案内は1つだけ出す。「今日が最後」「今からでも足りない」＞ 遅れの予測（強）＞「明日が最後」＞ 遅れの予測（弱）
       const risks = new Map();
       activeTasks.forEach(task => {
+        const chance = lastChanceNote(lastChanceInfo(task, now));
         const risk = delayRisk(task, workload, tendency, now);
-        if (risk) risks.set(task.id, risk);
+        const rank = note => !note ? 0 : (note === chance ? (note.level === 'high' ? 4 : 2) : (note.level === 'high' ? 3 : 1));
+        const best = rank(chance) >= rank(risk) ? chance : risk;
+        if (best) risks.set(task.id, best);
       });
       renderOutlook(workload, now);
       renderTaskList(activeTasks, now, risks);
@@ -3234,7 +3354,19 @@ ${upcoming}
         `<button type="button" class="actual-choice" onclick="saveActualMinutes(${round5(estimate * ratio)})">${round5(estimate * ratio)}分<small>${label}</small></button>`
       ).join('');
       document.getElementById('actual-input').value = task.actualMinutes || '';
+      document.getElementById('actual-noticed').setAttribute('aria-pressed', task.noticed ? 'true' : 'false');
       document.getElementById('actual-prompt').hidden = false;
+    }
+
+    // 「アプリ・メールのおかげで気づけた」の印を付ける・外す（効果の記録に使う）
+    function toggleNoticed(id) {
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      task.noticed = !task.noticed;
+      saveTasks();
+      renderTasks();
+      if (actualPromptId === id) document.getElementById('actual-noticed').setAttribute('aria-pressed', task.noticed ? 'true' : 'false');
+      if (openSettingsPageId() === 'sp-effect') renderEffectLog();
     }
 
     function closeActualPrompt() {
@@ -3254,6 +3386,130 @@ ${upcoming}
 
     function saveActualFromInput() {
       saveActualMinutes(parseInt(document.getElementById('actual-input').value, 10));
+    }
+
+    // ---------- 効果の記録（ワークシートの「効果の記録」と同じ項目を、アプリが記録する） ----------
+    //   見た時間帯：アプリを開いたときに自動で記録（朝 4〜12時／帰宅後：その日の授業・バイトと移動が終わったあと。ない日は15時から／寝る前 22〜4時）
+    //   気づけた　：完了した課題に付けた「アプリ・メールのおかげで気づけた」の印（完了した日に数える）
+    //   忘れた　　：締切を過ぎても完了していない課題・締切のあとに完了した課題（締切の日に数える）
+    //   1日の区切りは朝4時（夜中の0〜4時は前の日の「寝る前」）。保存する形: { opens: { 'YYYY-MM-DD': ['morning', 'home', 'night'] } }
+    const EFFECT_LOG_STORAGE = 'smart_schedule_effect_log';
+    const EFFECT_DAY_START_HOUR = 4;
+    const EFFECT_DAYS = 14;
+    const EFFECT_OPEN_KEEP_DAYS = 120;
+
+    function effectDay(date) {
+      return startOfDay(new Date(date.getTime() - EFFECT_DAY_START_HOUR * HOUR_MS));
+    }
+
+    function dateKey(date) {
+      return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    }
+
+    function loadEffectLog() {
+      try {
+        const log = JSON.parse(localStorage.getItem(EFFECT_LOG_STORAGE) || '{}');
+        return { opens: log && typeof log.opens === 'object' ? log.opens : {} };
+      } catch (e) {
+        return { opens: {} };
+      }
+    }
+
+    // その日の授業・バイトと、そのあとの移動が終わる時刻（ms）。授業もバイトもない日は null
+    function dayActivityEnd(day) {
+      const s = daySchedule(day);
+      const ends = [...s.classes, ...s.jobs].map(r => r.end.getTime());
+      if (ends.length === 0) return null;
+      return Math.max(...ends, ...s.moves.map(m => m[1]));
+    }
+
+    // いま開いた時刻が、どの時間帯に当たるか（帰宅後と寝る前の両方に当たることもある）
+    function openSlots(at) {
+      const hour = at.getHours();
+      const day = effectDay(at);
+      const slots = [];
+      if (hour >= EFFECT_DAY_START_HOUR && hour < 12) slots.push('morning');
+      const homeFrom = dayActivityEnd(day) ?? day.getTime() + 15 * HOUR_MS;
+      if (hour >= 12 && at.getTime() >= homeFrom || hour < EFFECT_DAY_START_HOUR && homeFrom <= at.getTime()) slots.push('home');
+      if (hour >= 22 || hour < EFFECT_DAY_START_HOUR) slots.push('night');
+      return { key: dateKey(day), slots };
+    }
+
+    function recordAppOpen(at = new Date()) {
+      if (isDemoMode()) return;
+      const { key, slots } = openSlots(at);
+      if (slots.length === 0) return;
+      const log = loadEffectLog();
+      const seen = new Set(log.opens[key] || []);
+      if (slots.every(s => seen.has(s))) return;
+      slots.forEach(s => seen.add(s));
+      log.opens[key] = [...seen];
+      const oldest = dateKey(addDays(effectDay(at), -EFFECT_OPEN_KEEP_DAYS));
+      Object.keys(log.opens).forEach(k => { if (k < oldest) delete log.opens[k]; });
+      localStorage.setItem(EFFECT_LOG_STORAGE, JSON.stringify(log));
+    }
+
+    // 直近 EFFECT_DAYS 日の記録（古い日から）
+    function effectRows(now = new Date()) {
+      const log = loadEffectLog();
+      const today = effectDay(now);
+      const rows = [];
+      for (let i = EFFECT_DAYS - 1; i >= 0; i--) {
+        const day = addDays(today, -i);
+        const key = dateKey(day);
+        const opens = new Set(log.opens[key] || []);
+        const sameDay = date => date && dateKey(effectDay(new Date(date))) === key;
+        const noticed = tasks.filter(t => t.type === 'task' && t.completed && t.noticed && sameDay(t.completedAt));
+        const forgot = tasks.filter(t => {
+          if (t.type !== 'task' || !t.datetime) return false;
+          const deadline = new Date(t.datetime);
+          if (deadline > now || !sameDay(deadline)) return false;
+          return !t.completed || (t.completedAt && new Date(t.completedAt) > deadline);
+        });
+        rows.push({
+          day, key, job: jobsOn(day).length > 0,
+          morning: opens.has('morning'), home: opens.has('home'), night: opens.has('night'),
+          noticed, forgot
+        });
+      }
+      return rows;
+    }
+
+    function renderEffectLog() {
+      const rows = effectRows();
+      const mark = on => on ? '○' : '';
+      document.getElementById('effect-table').innerHTML = `
+        <tr><th scope="col">日付</th><th scope="col">バイト</th><th scope="col">朝</th><th scope="col">帰宅後</th><th scope="col">寝る前</th><th scope="col">気づけた</th><th scope="col">忘れた</th></tr>
+        ${[...rows].reverse().map(r => `<tr${r.forgot.length > 0 ? ' class="effect-forgot"' : ''}>
+          <td>${r.day.getMonth() + 1}/${r.day.getDate()}(${WEEKDAYS[r.day.getDay()]})</td>
+          <td>${r.job ? 'あり' : 'なし'}</td><td>${mark(r.morning)}</td><td>${mark(r.home)}</td><td>${mark(r.night)}</td>
+          <td>${r.noticed.length}</td><td>${r.forgot.length}</td>
+        </tr>`).join('')}
+      `;
+      const sum = list => list.reduce((n, r) => n + r.length, 0);
+      const jobDays = rows.filter(r => r.job), freeDays = rows.filter(r => !r.job);
+      document.getElementById('effect-total').innerHTML =
+        `気づけた <b>${sum(rows.map(r => r.noticed))}件</b>・忘れた <b>${sum(rows.map(r => r.forgot))}件</b>` +
+        `（バイトの日 ${jobDays.length}日：気づけた ${sum(jobDays.map(r => r.noticed))}件・忘れた ${sum(jobDays.map(r => r.forgot))}件／` +
+        `ない日 ${freeDays.length}日：気づけた ${sum(freeDays.map(r => r.noticed))}件・忘れた ${sum(freeDays.map(r => r.forgot))}件）`;
+    }
+
+    // ワークシートの「効果の記録」の 日付・曜日・バイト・朝・帰宅後・寝る前・気づけた・忘れた・メモ の順（タブ区切り）
+    async function copyEffectLog() {
+      const mark = on => on ? '○' : '';
+      const names = list => list.map(t => String(t.name).replace(/[\t\n]/g, ' ')).join('、');
+      const text = effectRows().map(r => [
+        `${r.day.getFullYear()}/${r.day.getMonth() + 1}/${r.day.getDate()}`, WEEKDAYS[r.day.getDay()],
+        r.job ? 'あり' : 'なし', mark(r.morning), mark(r.home), mark(r.night),
+        r.noticed.length, r.forgot.length,
+        [r.noticed.length ? `気づけた：${names(r.noticed)}` : '', r.forgot.length ? `忘れた：${names(r.forgot)}` : ''].filter(Boolean).join('／')
+      ].join('\t')).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        showStatus('効果の記録をコピーしました。ワークシートに貼り付けてください', 'info');
+      } catch (e) {
+        showStatus('コピーできませんでした。ブラウザの設定を確かめてください', 'error');
+      }
     }
 
     // 科目名。manaba の課題は「コース名：課題名」の前、手入力・毎週の課題はタイトルの最初の言葉（空白で区切られているとき）
@@ -3299,6 +3555,29 @@ ${upcoming}
       const correction = timeCorrection(name);
       if (!correction) return { minutes: aiMinutes };
       return { minutes: Math.max(5, Math.round(aiMinutes * correction.ratio / 5) * 5), aiMinutes, correction };
+    }
+
+    // 締切を過ぎて遅れて出せない課題を、一覧から外す（消さずに残し、効果の記録では「忘れた」として数える）。
+    //   manaba の課題は残しておくので、次の同期でも一覧に戻らない。完了済みの下の「出せなかった課題」から戻せる
+    function closeTask(id) {
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      if (!confirm(`「${task.name}」を、遅れて出せない課題としてリストから外しますか？\n\n・効果の記録では「忘れた」として数えます\n・完了済みの下の「出せなかった課題」から戻せます`)) return;
+      task.closed = true;
+      task.closedAt = new Date().toISOString();
+      saveTasks();
+      renderTasks();
+      showStatus('リストから外しました（完了済みの下の「出せなかった課題」から戻せます）', 'info');
+    }
+
+    function reopenTask(id) {
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      delete task.closed;
+      delete task.closedAt;
+      saveTasks();
+      renderTasks();
+      showStatus('リストに戻しました', 'info');
     }
 
     function deleteTask(id) {
@@ -3490,7 +3769,8 @@ ${upcoming}
     }
 
     // ---------- 未完了の課題を Apps Script に送る（朝のまとめメール・バイト前のメールに載せるため） ----------
-    // 送る形: { token, action: 'tasks', tasks: [{ name, deadline: ISO, minutes, source, id }], manabaIds: [...] }
+    // 送る形: { token, action: 'tasks', tasks: [{ name, deadline: ISO, minutes, source, id, lastChance: 'YYYY-MM-DD' か '' }], manabaIds: [...] }
+    //   lastChance: 空き時間から見た「最後に始められる日」（今日・明日のときだけ。メールで「今日が最後」を知らせる）
     //   tasks     : 表示中の未完了の課題（期限切れは OVERDUE_KEEP_DAYS 日以内）。締切が近い順
     //   manabaIds : アプリが知っている manaba の課題（完了・削除・非表示を含む）。Apps Script はこれ以外の manaba の課題だけを足す
     function buildTaskPush(now = new Date()) {
@@ -3504,7 +3784,8 @@ ${upcoming}
           deadline: new Date(t.datetime).toISOString(),
           minutes: t.estimatedMinutes || 60,
           source: t.source || '',
-          id: t.source === 'manaba' ? t.externalId : ''
+          id: t.source === 'manaba' ? t.externalId : '',
+          lastChance: lastChanceDate(t, now)
         }));
       const manabaIds = [...new Set([
         ...tasks.filter(t => t.source === 'manaba' && recent(t)).map(t => t.externalId),
@@ -5276,6 +5557,7 @@ term_label: 年度と学期の表示（例: "2026年度 後期"）。なけれ�
     updateDemoSettings();
     updateClassSummary();
     estimatePendingTasks();
+    recordAppOpen();
     if (connectLink && connectLink.error) {
       showStatus('📅 連携用のQRコード・リンクを読み取れませんでした。もう一度読み取るか、⚙️ 設定で貼り付けてください', 'error');
     }
@@ -5286,7 +5568,10 @@ term_label: 年度と学期の表示（例: "2026年度 後期"）。なけれ�
     setInterval(syncGoogleCalendar, GCAL_SYNC_INTERVAL_MIN * 60000);
     document.addEventListener('visibilitychange', () => {
       const lastSync = new Date(localStorage.getItem(GCAL_LAST_SYNC_STORAGE) || 0).getTime();
-      if (document.visibilityState === 'visible') applyTheme();
+      if (document.visibilityState === 'visible') {
+        applyTheme();
+        recordAppOpen();
+      }
       if (document.visibilityState === 'visible' && Date.now() - lastSync > 10 * 60000) {
         syncGoogleCalendar();
       }

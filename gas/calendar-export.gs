@@ -21,8 +21,9 @@
  *    （合言葉 WRITE_TOKEN が設定されていれば、アプリから同じ合言葉が送られたときだけ渡す）
  *  - シフト表の書き込み（doPost）: 合言葉（WRITE_TOKEN）が一致したときだけカレンダーに予定を作る
  *  - アプリの課題の受け取り（doPost）: 手入力・毎週の課題や期限切れの課題も、まとめメールに載せるために保存する
- *  - 1時間ごと: manaba の締切をカレンダーに「📩 締切：〜」として登録（提出したら ✅）、バイト前の確認メール
- *  - 毎朝: 今日のバイトと締切が近い課題のまとめメール
+ *  - 1時間ごと: manaba の締切をカレンダーに「📩 締切：〜」として登録（提出したら ✅）、バイト前の確認メール、
+ *    バイトが終わったあとのメール（24時間以内に締切の課題と「今日が最後のチャンス」の課題があるときだけ）
+ *  - 毎朝: 今日のバイトと締切が近い課題のまとめメール（「今日が最後のチャンス」の課題には印を付ける）
  *    （スクリプト プロパティに GEMINI_API_KEY を入れると AI のひとこと付き）
  *  - Google ToDo リスト: 未完了の課題をリスト「スケジュール帳」に書き出す（ホーム画面の ToDo ウィジェットで見られる）
  *    （Apps Script の「サービス」に「Google Tasks API」を追加したときだけ動く）
@@ -55,6 +56,7 @@ const DEFAULT_CONFIG = {
   MORNING_HOUR: 7,                          // まとめメールを送る時刻（時）
   SUMMARY_DAYS: 7,                          // まとめメールに載せる締切の範囲（日）
   JOB_REMINDER_MIN: 60,                     // バイト開始の何分前に知らせるか
+  AFTER_JOB_REMINDER: true,                 // バイトが終わったあと（1時間以内）に、今日やる課題を知らせるか
   TODO_ENABLED: true,                       // Google ToDo リストに課題を書き出すか（Google Tasks API を追加したときだけ）
   TODO_LIST_NAME: 'スケジュール帳',          // 書き出す先の ToDo リストの名前（このリストはこのスクリプト専用）
   APP_URL: 'https://galaxynagi2006-lang.github.io/schedule-book/'
@@ -72,6 +74,7 @@ const SETTING_NOTES = {
   MORNING_HOUR: 'まとめメールを送る時刻（0〜23時）。変えたら「① 初期設定」をもう一度押す',
   SUMMARY_DAYS: 'まとめメールに載せる締切の範囲（日）',
   JOB_REMINDER_MIN: 'バイト開始の何分前に確認メールを送るか',
+  AFTER_JOB_REMINDER: 'バイトが終わったあと（1時間以内）に、24時間以内に締切の課題と「今日が最後のチャンス」の課題をメールで知らせるか（TRUE / FALSE）',
   DEADLINE_REMINDERS_MIN: '締切の予定の通知（分前、カンマ区切り）。1440 = 前日',
   TODO_ENABLED: '未完了の課題を Google ToDo リストに書き出すか（TRUE / FALSE。Apps Script に「Google Tasks API」の追加が必要）',
   TODO_LIST_NAME: '書き出す先の Google ToDo リストの名前（このスクリプト専用のリスト）',
@@ -530,13 +533,14 @@ function removeTriggers() {
     .forEach(trigger => ScriptApp.deleteTrigger(trigger));
 }
 
-/** 1時間ごと：締切の予定を更新し、バイト前の確認メールを送る */
+/** 1時間ごと：締切の予定を更新し、バイト前の確認メール・バイト後のメールを送る */
 function hourlyUpdate(arg) {
   const now = arg instanceof Date ? arg : new Date();   // トリガーからは別の値が渡るので現在時刻を使う
   const manaba = loadManabaStatus(now);
   syncDeadlineEvents(manaba.all, now);
   const pending = collectPending(manaba, loadAppTasks(), now);
   remindBeforeJobs(pending.upcoming, now);
+  if (CONFIG.AFTER_JOB_REMINDER) remindAfterJobs(pending.upcoming, now);
   syncTodoListQuietly(() => pending, now);
 }
 
@@ -565,7 +569,8 @@ const PROPERTY_LIMIT_BYTES = 8000;   // スクリプト プロパティは1つ9K
 
 /**
  * アプリから送られた未完了の課題を保存する
- * 受け取る形: { tasks: [{ name, deadline: ISO文字列, minutes, source, id }], manabaIds: [アプリが知っている manaba の課題の目印] }
+ * 受け取る形: { tasks: [{ name, deadline: ISO文字列, minutes, source, id, lastChance }], manabaIds: [アプリが知っている manaba の課題の目印] }
+ *   lastChance: アプリが空き時間から計算した「最後に始められる日」（'YYYY-MM-DD'。今日・明日のときだけ。ほかは空）
  */
 function saveAppTasks(request) {
   const tasks = (Array.isArray(request.tasks) ? request.tasks : [])
@@ -574,7 +579,8 @@ function saveAppTasks(request) {
       deadline: String(t && t.deadline || ''),
       minutes: Number(t && t.minutes) || 60,
       source: String(t && t.source || ''),
-      id: String(t && t.id || '')
+      id: String(t && t.id || ''),
+      lastChance: /^\d{4}-\d{2}-\d{2}$/.test(String(t && t.lastChance || '')) ? String(t.lastChance) : ''
     }))
     .filter(t => t.name && !isNaN(new Date(t.deadline).getTime()));
   const ids = (Array.isArray(request.manabaIds) ? request.manabaIds : [])
@@ -622,7 +628,7 @@ function collectPending(manaba, app, now) {
   const submittedIds = new Set(manaba.all.filter(a => a.submitted).map(a => a.id));
   const fromApp = app.tasks
     .filter(t => !(t.id && submittedIds.has(t.id)))
-    .map(t => ({ id: t.id, title: t.name, course: '', deadlineDate: new Date(t.deadline), minutes: t.minutes }));
+    .map(t => ({ id: t.id, title: t.name, course: '', deadlineDate: new Date(t.deadline), minutes: t.minutes, lastChance: t.lastChance || '' }));
   const fromMail = manaba.pending.filter(a => !app.manabaIds.has(a.id));
   const all = fromApp.concat(fromMail).sort((x, y) => x.deadlineDate - y.deadlineDate);
   return {
@@ -705,7 +711,7 @@ function syncTodoList(pending, now) {
     pending.overdue.concat(pending.upcoming).slice().reverse().forEach(a => {
       const key = todoKey(a);
       if (wanted[key]) return;
-      wanted[key] = todoFields(a);
+      wanted[key] = todoFields(a, now);
       order.push(key);
     });
 
@@ -784,8 +790,11 @@ function todoKey(a) {
   return Utilities.base64EncodeWebSafe(digest).slice(0, 16);
 }
 
-/** ToDo の中身。0:00 締切は前の日の終わり（24:00まで）として、前の日の期限にする */
-function todoFields(a) {
+/**
+ * ToDo の中身。0:00 締切は前の日の終わり（24:00まで）として、前の日の期限にする。
+ * アプリが「今日が最後のチャンス」と判断した課題は、ウィジェットで目に入るようにタイトルの先頭に印を付ける
+ */
+function todoFields(a, now = new Date()) {
   const midnight = formatDate(a.deadlineDate, 'H:mm') === '0:00';
   const dueDay = midnight ? new Date(a.deadlineDate.getTime() - MINUTE) : a.deadlineDate;
   const time = midnight ? '24:00' : formatDate(a.deadlineDate, 'H:mm');
@@ -793,7 +802,7 @@ function todoFields(a) {
   if (a.course) lines.push(`授業：${a.course}`);
   lines.push('スマートスケジュール帳から自動で書き出しています。アプリで完了にすると、ここからも消えます。');
   return {
-    title: `${a.title}（${time}まで）`,
+    title: `${isLastChance(a, now) ? '【今日が最後】' : ''}${a.title}（${time}まで）`,
     notes: lines.join('\n'),
     due: `${formatDate(dueDay, 'yyyy-MM-dd')}T00:00:00.000Z`
   };
@@ -906,6 +915,45 @@ function remindBeforeJobs(pending, now) {
   props.setProperty('notifiedJobs', JSON.stringify(notified));
 }
 
+// ---------- ④ バイトのあと ----------
+
+/**
+ * バイトが終わってから1時間以内に、今日やる課題を知らせる（1回のバイトにつき1通。知らせる課題がなければ送らない）
+ *   知らせる課題：24時間以内に締切の未完了の課題と、アプリが「今日が最後のチャンス」と判断した課題
+ *   1時間ごとの実行で動くので、届くのはバイトが終わってから0〜60分後
+ */
+function remindAfterJobs(pending, now) {
+  const props = PropertiesService.getScriptProperties();
+  let notified = {};
+  try {
+    notified = JSON.parse(props.getProperty('notifiedAfterJobs') || '{}');
+  } catch (e) {
+    notified = {};
+  }
+
+  const jobs = getJobEvents(getCalendar(), new Date(now.getTime() - 3 * HOUR), now)
+    .filter(job => job.end.getTime() <= now.getTime() && job.end.getTime() > now.getTime() - 70 * MINUTE);
+  jobs.forEach(job => {
+    if (notified[job.id]) return;
+    const items = pending.filter(a => a.deadlineDate.getTime() - now.getTime() <= DAY || isLastChance(a, now));
+    if (items.length > 0) {
+      const message = buildAfterJobReminder(job, items, now, formatDate);
+      sendNotice(message.subject, message.body);
+    }
+    notified[job.id] = job.end.toISOString();
+  });
+
+  Object.keys(notified).forEach(id => {
+    if (new Date(notified[id]).getTime() < now.getTime() - 2 * DAY) delete notified[id];
+  });
+  props.setProperty('notifiedAfterJobs', JSON.stringify(notified));
+}
+
+/** アプリが「今日（またはもっと前）が最後のチャンス」と判断した課題か */
+function isLastChance(a, now) {
+  return !!a.lastChance && a.lastChance <= formatDate(now, 'yyyy-MM-dd');
+}
+
 function findJobsStartingSoon(jobs, now, fromMinutes, toMinutes) {
   return jobs.filter(job => {
     const minutesUntil = (job.start.getTime() - now.getTime()) / MINUTE;
@@ -937,7 +985,8 @@ function remainingLabel(deadline, now) {
 
 function assignmentLine(a, now, format) {
   const mark = a.deadlineDate.getTime() - now.getTime() <= DAY ? '🚨' : '・';
-  return `${mark} ${format(a.deadlineDate, 'M/d HH:mm')} まで（${remainingLabel(a.deadlineDate, now)}）　${assignmentName(a)}`;
+  const chance = isLastChance(a, now) ? '　← 今日が最後のチャンス' : '';
+  return `${mark} ${format(a.deadlineDate, 'M/d HH:mm')} まで（${remainingLabel(a.deadlineDate, now)}）　${assignmentName(a)}${chance}`;
 }
 
 /** 締切を過ぎた課題の行（「2日超過」など） */
@@ -976,10 +1025,29 @@ function buildMorningSummary({ now, jobsToday, jobsTomorrow, pending, overdue = 
   lines.push('', `アプリで開く：${CONFIG.APP_URL}`);
 
   const urgentCount = pending.filter(a => a.deadlineDate.getTime() - now.getTime() <= DAY).length;
+  const chanceCount = pending.filter(a => isLastChance(a, now)).length;
   const subject = `【今日の予定】${dayLabel(now, format)} バイト${jobsToday.length > 0 ? 'あり' : 'なし'}・締切${pending.length}件` +
     (urgentCount > 0 ? `（24時間以内 ${urgentCount}件）` : '') +
+    (chanceCount > 0 ? `・今日が最後${chanceCount}件` : '') +
     (overdue.length > 0 ? `・期限切れ${overdue.length}件` : '');
   return { subject, body: lines.join('\n') };
+}
+
+function buildAfterJobReminder(job, items, now, format) {
+  const chance = items.filter(a => isLastChance(a, now));
+  const lines = [
+    `「${job.title}」おつかれさまでした（${format(job.start, 'HH:mm')}〜${format(job.end, 'HH:mm')}）。`,
+    '今日のうちに進めたい課題です。寝る前に1つだけでも手をつけておきましょう。',
+    '',
+    ...items.map(a => `  ${assignmentLine(a, now, format)}`),
+    ''
+  ];
+  if (chance.length > 0) lines.push('※「今日が最後のチャンス」は、明日から締切までの空き時間では終わらない課題です（アプリが授業・バイトの予定から計算）', '');
+  lines.push(`アプリで開く：${CONFIG.APP_URL}`);
+  return {
+    subject: `【バイトおつかれさま】今日やる課題${items.length}件` + (chance.length > 0 ? `（今日が最後 ${chance.length}件）` : ''),
+    body: lines.join('\n')
+  };
 }
 
 function buildJobReminder(job, urgent, now, format) {
