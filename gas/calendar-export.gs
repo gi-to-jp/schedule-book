@@ -59,7 +59,7 @@ const DEFAULT_CONFIG = {
   AFTER_JOB_REMINDER: true,                 // バイトが終わったあと（1時間以内）に、今日やる課題を知らせるか
   TODO_ENABLED: true,                       // Google ToDo リストに課題を書き出すか（Google Tasks API を追加したときだけ）
   TODO_LIST_NAME: 'スケジュール帳',          // 書き出す先の ToDo リストの名前（このリストはこのスクリプト専用）
-  APP_URL: 'https://galaxynagi2006-lang.github.io/schedule-book/'
+  APP_URL: 'https://gi-to-jp.github.io/schedule-book/'
 };
 
 // シート「設定」に並べる項目と説明（上から順に表示する）
